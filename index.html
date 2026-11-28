@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Звіт прогонів GameNative</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#15181d;--mut:#6a7280;--card:#fff;--bd:#e1e4ea;--a:#2563eb;--b:#e8830c;--good:#15803d;--bad:#c62828;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--fg:#e8eaee;--mut:#97a0ae;--card:#181b21;--bd:#2a2f38;--a:#6ea0ff;--b:#ffa94d;--good:#4ade80;--bad:#ff7b72;color-scheme:dark}}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.wrap{max-width:1180px;margin:0 auto;padding:14px;display:grid;gap:14px;grid-template-columns:1fr}
+@media (min-width:900px){.wrap{grid-template-columns:340px 1fr;align-items:start}aside{position:sticky;top:14px;max-height:calc(100vh - 28px);overflow:auto}}
+h1{font-size:19px;margin:0 0 2px}h2{font-size:15px;margin:0 0 10px}
+.sub{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+.drop{display:block;border:2px dashed var(--bd);border-radius:12px;padding:14px;text-align:center;color:var(--mut);cursor:pointer;margin-bottom:12px}
+.drop.on{border-color:var(--a);color:var(--fg)}
+.tag{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.A{background:var(--a)}.B{background:var(--b)}
+button{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:5px 10px;cursor:pointer;min-height:32px}
+button.on-a{background:var(--a);border-color:var(--a);color:#fff}button.on-b{background:var(--b);border-color:var(--b);color:#fff}
+button.x{color:var(--bad)}
+.run{border:1px solid var(--bd);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.run b{display:block;word-break:break-word;font-weight:600}
+.run small{color:var(--mut)}
+.run .btns{display:flex;gap:6px;margin-top:6px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.chg{margin:0;padding-left:18px}.chg li{margin-bottom:5px}
+.good{color:var(--good)}.bad{color:var(--bad)}.n{color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.kpi{border:1px solid var(--bd);border-radius:10px;padding:10px}
+.kpi .l{font-size:13px;font-weight:600}.kpi .v{font-size:22px;font-weight:600}
+.kpi .p{font-size:12px;color:var(--mut)}.kpi .h{font-size:12px;color:var(--mut);margin-top:4px}
+.d{font-size:13px;font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.two .card{margin:0}
+svg{width:100%;height:auto;display:block}svg text{fill:var(--mut);font-size:10px}
+.sa{stroke:var(--a);fill:none;stroke-width:2}.sb{stroke:var(--b);fill:none;stroke-width:2}.grd{stroke:var(--bd)}
+.bar{height:8px;border-radius:4px;background:var(--bd);overflow:hidden;margin:2px 0 8px}.bar i{display:block;height:100%}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}
+td,th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical-align:top;word-break:break-word}th{color:var(--mut);font-weight:500}
+.note{font-size:12px;color:var(--mut);margin-top:6px}
+details{font-size:13px}summary{cursor:pointer;font-weight:600}
+.empty{color:var(--mut);text-align:center;padding:30px 10px}
+.stack>*{margin-bottom:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<aside>
+<h1>Звіт прогонів</h1>
+<div class="sub" id="dev" style="margin-bottom:12px">Працює офлайн · дані лишаються на пристрої</div>
+<label class="drop" id="drop">Перетягніть JSON-файли сюди або натисніть, щоб обрати
+<input type="file" id="file" accept=".json,application/json" multiple hidden></label>
+<div class="card"><div class="head"><h2 style="margin:0">Прогони (нові зверху)</h2><button class="x" id="clr">Очистити всі</button></div><div id="runs"></div></div>
+<div class="card" id="chgBox" hidden><h2>Головні зміни (A проти B)</h2><ul class="chg" id="chg"></ul></div>
+</aside>
+<main id="out"></main>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let runs=[],a=null,b=null;
+try{runs=JSON.parse(localStorage.getItem("runs")||"[]")}catch(e){}
+if(runs.length){a=runs[0].id;b=runs[1]?.id??null}
+const save=()=>{try{localStorage.setItem("runs",JSON.stringify(runs))}catch(e){}};
+const get=id=>runs.find(r=>r.id===id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function extract(j,label){
+  const p=j.perf_by_5min||[],v=j.perf_verdict||{},c=j.container_config||{},x=c.extraData||{};
+  const col=k=>p.map(e=>e[k]??null),mx=k=>Math.max(0,...col(k).filter(n=>n!=null));
+  return {id:Date.now()+"-"+Math.random().toString(36).slice(2,7),label,uuid:j.session_uuid||null,rec:j.recorded_at_ms||null,added:Date.now(),
+    game:j.game_name,dev:j.device||{},
+    m:{fps:j.avg_fps,p10:v.fps_p10,p50:j.frame_p50_ms,p99:j.frame_p99_ms,gpuBusy:v.gpu_busy_p95,stutter:(j.stutter_share||0)*100,
+      ramMin:j.avail_ram_min_mb,rss:j.game_rss_p95_mb,tmax:mx("gpu_temp_max"),thr:(j.thermal_transitions||[]).filter(t=>t.status>0).length,len:(j.session_length||0)/60},
+    s:{fps:j.fps_by_5min||[],gpu:col("gpu_avg"),gt:col("gpu_temp_max"),ft:col("frame_p95_ms")},
+    bn:j.bottleneck_share||{},hot:j.hot_thread_name,
+    cfg:{"Розділ. екрана":c.screenSize,"Ліміт FPS":x.fpsLimiterTarget,"LSFG":x.lsfgEnabled+" ×"+x.lsfgMultiplier,"Драйвер":c.graphicsDriver,
+      "Конфіг драйвера":c.graphicsDriverConfig,"DX-обгортка":c.dxwrapper,"Конфіг DX":c.dxwrapperConfig,"Емулятор":c.emulator,
+      "FEXCore":c.fexcoreVersion,"Box64":c.box64Version,"Wine":c.wineVersion,"Gamescope GL":x.gamescopeGuestGl,"Змінні середовища":c.envVars}};
+}
+async function addFiles(fl){
+  for(const f of fl){
+    try{const j=JSON.parse(await f.text());
+      if(j.session_uuid&&runs.some(r=>r.uuid===j.session_uuid))continue;
+      runs.unshift(extract(j,f.name.replace(/\.json$/i,"")));
+    }catch(e){alert("Не вдалося прочитати "+f.name)}
+  }
+  if(runs.length){a=runs[0].id;b=runs[1]?.id??null}
+  save();render();
+}
+$("file").onchange=e=>{addFiles([...e.target.files]);e.target.value=""};
+const dr=$("drop");
+dr.ondragover=e=>{e.preventDefault();dr.classList.add("on")};
+dr.ondragleave=()=>dr.classList.remove("on");
+dr.ondrop=e=>{e.preventDefault();dr.classList.remove("on");addFiles([...e.dataTransfer.files])};
+$("clr").onclick=()=>{if(runs.length&&confirm("Видалити всі збережені прогони?")){runs=[];a=b=null;save();render()}};
+function fix(){
+  if(!get(a))a=runs[0]?.id??null;
+  if(b===a||!get(b))b=runs.find(r=>r.id!==a)?.id??null;
+}
+function pick(which,id){if(which==="a"){if(b===id)b=a;a=id}else{if(a===id)a=b;b=id}render()}
+function del(id){runs=runs.filter(r=>r.id!==id);fix();save();render()}
+
+const K=[
+["fps","Середній FPS","",1,1,"Скільки кадрів на секунду гра видавала в середньому."],
+["p10","FPS у найгірші моменти","",1,1,"Типовий FPS у найгірші 10% часу. Чим ближче до середнього, тим рівніша гра."],
+["p50","Типовий кадр (медіана)","мс",0,-1,"Половина кадрів готується швидше за цей час. Це «звичайний» кадр."],
+["p99","Найгірші кадри (p99)","мс",0,-1,"Лише 1 кадр зі 100 довший за цей час. Це рідкі, але помітні ривки."],
+["stutter","Ривки (мікрофризи)","%",2,-1,"Частка кадрів, що раптово довші за сусідні. Низький FPS ≠ ривки: гра може бути повільною, але рівною."],
+["gpuBusy","Завантаження GPU","%",0,-1,"95% і більше означає, що відеочіп — вузьке місце."],
+["tmax","Макс. темп. GPU","°C",0,-1,"Найвищі показання датчика за прогін."],
+["ramMin","Мін. вільна RAM","МБ",0,1,"Найменше вільної пам'яті. Менше ~500 МБ — ризик вильотів."],
+["rss","RAM, яку займає гра","МБ",0,-1,"Пікове споживання (p95)."],
+["thr","Тротлінг (разів)","",0,-1,"Скільки разів система знижувала частоти через нагрів."],
+["len","Тривалість","хв",1,0,"Довжина сесії."]];
+const fpsEq=ms=>ms>0?"≈ "+(1000/ms).toFixed(0)+" FPS":"";
+const delta=(x,y,dir,dg)=>{if(y==null||x==null)return"";const d=x-y;if(Math.abs(d)<1e-9)return'<span class="d n">=</span>';
+  return`<span class="d ${dir===0?"n":d*dir>0?"good":"bad"}">${d>0?"+":"−"}${Math.abs(d).toFixed(dg)}</span>`};
+
+function line(lab,ser,unit){
+  const W=480,H=170,L=30,R=8,T=10,B=22,all=ser.flatMap(s=>s.v).filter(n=>n!=null);
+  if(!all.length)return"";const mx=Math.max(...all)*1.1||1,n=Math.max(...ser.map(s=>s.v.length),2);
+  const X=i=>L+(W-L-R)*i/(n-1),Y=v=>T+(H-T-B)*(1-v/mx);let g="";
+  for(let k=0;k<=4;k++){const v=mx*k/4,y=Y(v);g+=`<line class="grd" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-4}" y="${y+3}" text-anchor="end">${Math.round(v)}</text>`}
+  for(let i=0;i<n;i++)g+=`<text x="${X(i)}" y="${H-6}" text-anchor="middle">${(i+1)*5}′</text>`;
+  ser.forEach(s=>{const pts=s.v.map((v,i)=>v==null?null:[X(i),Y(v)]).filter(Boolean);
+    g+=`<polyline class="${s.c}" points="${pts.map(p=>p.join(",")).join(" ")}"/>`+pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="3" style="fill:var(--${s.c==="sa"?"a":"b"})"/>`).join("")});
+  return`<svg viewBox="0 0 ${W} ${H}" role="img">${g}</svg><div class="note">${unit}</div>`;
+}
+const BN=[["gpu","GPU"],["cpu","CPU"],["thermal","Тепло"],["capped","Ліміт FPS"],["none","Без обмежень"]];
+const bars=(r,c)=>BN.map(([k,t])=>{const v=(r.bn[k]||0)*100;return`<div style="font-size:12px">${t}: ${v.toFixed(0)}%</div><div class="bar"><i style="width:${v}%;background:var(--${c})"></i></div>`}).join("");
+const top=r=>Object.entries(r.bn).sort((x,y)=>y[1]-x[1])[0]?.[0];
+
+function changes(A,B){
+  const L=[],f=(t,x,y,dir,dg,u)=>{const d=x-y;if(Math.abs(d)<(dg?0.05:0.5))return;
+    L.push(`<li class="${d*dir>0?"good":"bad"}">${t}: ${y.toFixed(dg)} → ${x.toFixed(dg)} ${u} (${d>0?"+":"−"}${Math.abs(d).toFixed(dg)})</li>`)};
+  f("Середній FPS",A.m.fps,B.m.fps,1,1,"");f("FPS у найгірші моменти",A.m.p10,B.m.p10,1,1,"");
+  f("Найгірші кадри p99",A.m.p99,B.m.p99,-1,0,"мс");f("Макс. темп. GPU",A.m.tmax,B.m.tmax,-1,0,"°C");f("Мін. вільна RAM",A.m.ramMin,B.m.ramMin,1,0,"МБ");
+  if(top(A)!==top(B))L.push(`<li class="n">Вузьке місце: ${top(B)} → ${top(A)}</li>`);
+  const cs=Object.keys(A.cfg).filter(k=>String(A.cfg[k])!==String(B.cfg[k]));
+  L.push(`<li class="n">Змінено налаштувань: ${cs.length}${cs.length?" ("+cs.map(esc).join(", ")+")":""}</li>`);
+  return L.join("");
+}
+const fmtD=t=>t?new Date(t).toLocaleString("uk-UA",{dateStyle:"short",timeStyle:"short"}):"";
+
+function render(){
+  fix();const A=get(a),B=get(b);
+  $("runs").innerHTML=runs.length?runs.map(r=>`<div class="run"><b>${esc(r.label)}</b><small>${r.m.fps!=null?r.m.fps.toFixed(1)+" FPS · ":""}${fmtD(r.rec||r.added)}</small>
+    <div class="btns"><button class="${r.id===a?"on-a":""}" data-a="${r.id}">A</button><button class="${r.id===b?"on-b":""}" data-b="${r.id}">B</button><button class="x" data-d="${r.id}" title="Видалити">✕</button></div></div>`).join(""):'<div class="note">Ще немає прогонів.</div>';
+  $("runs").querySelectorAll("button").forEach(el=>el.onclick=()=>{const d=el.dataset;d.a?pick("a",d.a):d.b?pick("b",d.b):del(d.d)});
+  $("chgBox").hidden=!(A&&B);if(A&&B)$("chg").innerHTML=changes(A,B);
+  if(!A){$("out").innerHTML='<div class="card empty">Завантажте JSON прогону, щоб побачити звіт.<br>Другий файл увімкне порівняння.</div>';return}
+  $("dev").textContent=`${A.game||""} · ${A.dev.model||""} · ${A.dev.gpu_name||""} · ${Math.round((A.dev.ram_total_mb||0)/1024)} ГБ RAM`;
+  let h='<div class="card"><h2><span class="tag A"></span>Показники'+(B?' <span class="sub">(різниця відносно B)</span>':"")+'</h2><div class="grid">'+K.map(([k,t,u,dg,dir,hint])=>{
+    const x=A.m[k],y=B?B.m[k]:null,eq=u==="мс"?fpsEq(x):"";
+    return`<div class="kpi"><div class="l">${t}</div><div class="v">${x==null?"–":x.toFixed(dg)} <small>${u}</small> ${B?delta(x,y,dir,dg):""}</div>
+    <div class="p">${eq}${B&&y!=null?(eq?" · ":"")+"B: "+y.toFixed(dg):""}</div><div class="h">${hint}</div></div>`}).join("")+"</div></div>";
+  const mk=k=>{const s=[{c:"sa",v:A.s[k]}];if(B)s.push({c:"sb",v:B.s[k]});return s};
+  h+=`<div class="two"><div class="card"><h2>FPS по 5-хв. вікнах</h2>${line(0,mk("fps"),"кадрів/с")}</div>
+  <div class="card"><h2>Кадр p95 по вікнах</h2>${line(0,mk("ft"),"мс, менше — краще")}</div>
+  <div class="card"><h2>Завантаження GPU</h2>${line(0,mk("gpu"),"%")}</div>
+  <div class="card"><h2>Темп. GPU (макс.)</h2>${line(0,mk("gt"),"°C")}</div></div>
+  <div class="two" style="margin-top:12px"><div class="card"><h2><span class="tag A"></span>Вузьке місце: ${esc(A.label)}</h2>${bars(A,"a")}<div class="note">Найгарячіший потік: ${esc(A.hot||"–")}</div></div>`+
+  (B?`<div class="card"><h2><span class="tag B"></span>Вузьке місце: ${esc(B.label)}</h2>${bars(B,"b")}<div class="note">Найгарячіший потік: ${esc(B.hot||"–")}</div></div>`:"")+"</div>";
+  if(B){const rows=Object.keys(A.cfg).filter(k=>String(A.cfg[k])!==String(B.cfg[k])).map(k=>`<tr><th>${k}</th><td>${esc(B.cfg[k]??"–")}</td><td>${esc(A.cfg[k]??"–")}</td></tr>`).join("");
+    h+=`<div class="card" style="margin-top:12px"><h2>Що змінилось у налаштуваннях</h2><div class="tw"><table><tr><th></th><th><span class="tag B"></span>B</th><th><span class="tag A"></span>A</th></tr>${rows||'<tr><td colspan="3">Налаштування однакові</td></tr>'}</table></div></div>`}
+  h+=`<div class="card" style="margin-top:12px"><details><summary>Як читати метрики кадру</summary><p><b>Типовий кадр (медіана)</b> — скільки зазвичай триває один кадр. 41 мс означає ≈ 24 FPS.</p>
+  <p><b>Найгірші кадри (p99)</b> — довжина кадру, яку перевищує лише 1% кадрів. 80 мс = раз на 100 кадрів гра «спотикається» до ≈ 12 FPS.</p>
+  <p><b>Ривки (мікрофризи)</b> — відсоток кадрів, що різко довші за сусідні. Це окрема міра різкості: p99 показує, <i>наскільки</i> погані найгірші кадри, а ривки — <i>як часто</i> трапляються різкі стрибки.</p>
+  <p>Рівна гра: p99 близький до медіани, ривків майже нема. Повільна, але плавна гра: високі обидва значення, ривків мало.</p></details></div>`;
+  $("out").innerHTML=h;
+}
+render();
+if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+</script>
+</body>
+</html>
