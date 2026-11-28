@@ -49,18 +49,20 @@ td,th{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left;vertical
 details{font-size:13px}summary{cursor:pointer;font-weight:600}
 .empty{color:var(--mut);text-align:center;padding:30px 10px}
 .stack>*{margin-bottom:12px}
+.sel{display:flex;align-items:center;margin-bottom:8px}.sel select{flex:1;min-width:0;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:8px;padding:7px 8px;font:inherit}
 </style>
 </head>
 <body>
 <div class="wrap">
 <aside>
-<h1>Звіт прогонів</h1>
+<h1>Звіт прогонів <small style="font-weight:400;color:var(--mut);font-size:12px">v4</small></h1>
 <div class="sub" id="dev" style="margin-bottom:12px">Працює офлайн · дані лишаються на пристрої</div>
 <label class="drop" id="drop">Перетягніть JSON-файли сюди або натисніть, щоб обрати
 <input type="file" id="file" accept=".json,application/json" multiple hidden></label>
 <div class="note" id="st" style="margin:-6px 0 10px"></div>
-<div class="card"><div class="head"><h2 style="margin:0">Прогони (нові зверху)</h2><button class="x" id="clr">Очистити всі</button></div><div id="runs"></div></div>
-<div class="card" id="chgBox" hidden><h2>Головні зміни (A проти B)</h2><ul class="chg" id="chg"></ul></div>
+<div class="card"><h2>Порівняння</h2><div class="sel"><span class="tag A"></span><select id="sa"></select></div><div class="sel"><span class="tag B"></span><select id="sb"></select></div><button id="swp" style="width:100%">⇄ Поміняти A і B місцями</button><div class="note">A — основний прогін, B — з чим його порівнюємо. Усі різниці показано як «з B до A».</div></div>
+<div class="card"><div class="head"><h2 style="margin:0">Історія прогонів (нові зверху)</h2><button class="x" id="clr">Очистити всі</button></div><div id="runs"></div></div>
+<div class="card" id="chgBox" hidden><h2>Головні зміни: з B до A</h2><ul class="chg" id="chg"></ul></div>
 </aside>
 <main id="out"></main>
 </div>
@@ -101,10 +103,13 @@ const dr=$("drop");
 dr.ondragover=e=>{e.preventDefault();dr.classList.add("on")};
 dr.ondragleave=()=>dr.classList.remove("on");
 dr.ondrop=e=>{e.preventDefault();dr.classList.remove("on");addFiles([...e.dataTransfer.files])};
+$("sa").onchange=e=>pick("a",e.target.value);
+$("sb").onchange=e=>{b=e.target.value||null;if(b===a)a=runs.find(r=>r.id!==b)?.id??a;render()};
+$("swp").onclick=()=>{if(a&&b){[a,b]=[b,a];render()}};
 $("clr").onclick=()=>{if(runs.length&&confirm("Видалити всі збережені прогони?")){runs=[];a=b=null;save();render()}};
 function fix(){
   if(!get(a))a=runs[0]?.id??null;
-  if(b===a||!get(b))b=runs.find(r=>r.id!==a)?.id??null;
+  if(b!=null&&(b===a||!get(b)))b=runs.find(r=>r.id!==a)?.id??null;
 }
 function pick(which,id){if(which==="a"){if(b===id)b=a;a=id}else{if(a===id)a=b;b=id}render()}
 function del(id){runs=runs.filter(r=>r.id!==id);fix();save();render()}
@@ -156,10 +161,13 @@ function render(){
   $("runs").innerHTML=runs.length?runs.map(r=>`<div class="run"><b>${esc(r.label)}</b><small>${r.m.fps!=null?r.m.fps.toFixed(1)+" FPS · ":""}${fmtD(r.rec||r.added)}</small>
     <div class="btns"><button class="${r.id===a?"on-a":""}" data-a="${r.id}">A</button><button class="${r.id===b?"on-b":""}" data-b="${r.id}">B</button><button class="x" data-d="${r.id}" title="Видалити">✕</button></div></div>`).join(""):'<div class="note">Ще немає прогонів.</div>';
   $("runs").querySelectorAll("button").forEach(el=>el.onclick=()=>{const d=el.dataset;d.a?pick("a",d.a):d.b?pick("b",d.b):del(d.d)});
+  const opt=r=>`<option value="${r.id}">${esc(r.label)} · ${fmtD(r.rec||r.added)}</option>`;
+  $("sa").innerHTML=runs.map(opt).join("");$("sa").value=a??"";
+  $("sb").innerHTML='<option value="">— без порівняння —</option>'+runs.map(opt).join("");$("sb").value=b??"";
   $("chgBox").hidden=!(A&&B);if(A&&B)$("chg").innerHTML=changes(A,B);
   if(!A){$("out").innerHTML='<div class="card empty">Завантажте JSON прогону, щоб побачити звіт.<br>Другий файл увімкне порівняння.</div>';return}
   $("dev").textContent=`${A.game||""} · ${A.dev.model||""} · ${A.dev.gpu_name||""} · ${Math.round((A.dev.ram_total_mb||0)/1024)} ГБ RAM`;
-  let h='<div class="card"><h2><span class="tag A"></span>Показники'+(B?' <span class="sub">(різниця відносно B)</span>':"")+'</h2><div class="grid">'+K.map(([k,t,u,dg,dir,hint])=>{
+  let h='<div class="card"><h2><span class="tag A"></span>Показники'+(B?' <span class="sub">(різниця A відносно B)</span>':"")+'</h2><div class="grid">'+K.map(([k,t,u,dg,dir,hint])=>{
     const x=A.m[k],y=B?B.m[k]:null,eq=u==="мс"?fpsEq(x):"";
     return`<div class="kpi"><div class="l">${t}</div><div class="v">${x==null?"–":x.toFixed(dg)} <small>${u}</small> ${B?delta(x,y,dir,dg):""}</div>
     <div class="p">${eq}${B&&y!=null?(eq?" · ":"")+"B: "+y.toFixed(dg):""}</div><div class="h">${hint}</div></div>`}).join("")+"</div></div>";
