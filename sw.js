@@ -1,4 +1,4 @@
-const CACHE = "run-report-v1"; // змінюйте версію після оновлення файлів
+const CACHE = "run-report-v2"; // змінюйте версію після оновлення файлів
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
