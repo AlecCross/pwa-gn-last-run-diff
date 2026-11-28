@@ -58,6 +58,7 @@ details{font-size:13px}summary{cursor:pointer;font-weight:600}
 <div class="sub" id="dev" style="margin-bottom:12px">Працює офлайн · дані лишаються на пристрої</div>
 <label class="drop" id="drop">Перетягніть JSON-файли сюди або натисніть, щоб обрати
 <input type="file" id="file" accept=".json,application/json" multiple hidden></label>
+<div class="note" id="st" style="margin:-6px 0 10px"></div>
 <div class="card"><div class="head"><h2 style="margin:0">Прогони (нові зверху)</h2><button class="x" id="clr">Очистити всі</button></div><div id="runs"></div></div>
 <div class="card" id="chgBox" hidden><h2>Головні зміни (A проти B)</h2><ul class="chg" id="chg"></ul></div>
 </aside>
@@ -85,17 +86,17 @@ function extract(j,label){
       "Конфіг драйвера":c.graphicsDriverConfig,"DX-обгортка":c.dxwrapper,"Конфіг DX":c.dxwrapperConfig,"Емулятор":c.emulator,
       "FEXCore":c.fexcoreVersion,"Box64":c.box64Version,"Wine":c.wineVersion,"Gamescope GL":x.gamescopeGuestGl,"Змінні середовища":c.envVars}};
 }
-async function addFiles(fl){
+async function addFiles(fl){const msg=[];
   for(const f of fl){
     try{const j=JSON.parse(await f.text());
-      if(j.session_uuid&&runs.some(r=>r.uuid===j.session_uuid))continue;
-      runs.unshift(extract(j,f.name.replace(/\.json$/i,"")));
-    }catch(e){alert("Не вдалося прочитати "+f.name)}
+      if(j.session_uuid&&runs.some(r=>r.uuid===j.session_uuid)){msg.push(f.name+": вже додано раніше");continue}
+      runs.unshift(extract(j,f.name.replace(/\.json$/i,"")));msg.push(f.name+": додано ✓");
+    }catch(e){msg.push(f.name+": не вдалося прочитати ("+e.message+")")}
   }
   if(runs.length){a=runs[0].id;b=runs[1]?.id??null}
-  save();render();
+  save();render();$("st").textContent=msg.join(" · ");
 }
-$("file").onchange=e=>{addFiles([...e.target.files]);e.target.value=""};
+$("file").onchange=async e=>{const fl=[...e.target.files];await addFiles(fl);e.target.value=""};
 const dr=$("drop");
 dr.ondragover=e=>{e.preventDefault();dr.classList.add("on")};
 dr.ondragleave=()=>dr.classList.remove("on");
@@ -136,14 +137,14 @@ function line(lab,ser,unit){
 }
 const BN=[["gpu","GPU"],["cpu","CPU"],["thermal","Тепло"],["capped","Ліміт FPS"],["none","Без обмежень"]];
 const bars=(r,c)=>BN.map(([k,t])=>{const v=(r.bn[k]||0)*100;return`<div style="font-size:12px">${t}: ${v.toFixed(0)}%</div><div class="bar"><i style="width:${v}%;background:var(--${c})"></i></div>`}).join("");
-const top=r=>Object.entries(r.bn).sort((x,y)=>y[1]-x[1])[0]?.[0];
+const topKey=r=>Object.entries(r.bn).sort((x,y)=>y[1]-x[1])[0]?.[0];
 
 function changes(A,B){
   const L=[],f=(t,x,y,dir,dg,u)=>{const d=x-y;if(Math.abs(d)<(dg?0.05:0.5))return;
     L.push(`<li class="${d*dir>0?"good":"bad"}">${t}: ${y.toFixed(dg)} → ${x.toFixed(dg)} ${u} (${d>0?"+":"−"}${Math.abs(d).toFixed(dg)})</li>`)};
   f("Середній FPS",A.m.fps,B.m.fps,1,1,"");f("FPS у найгірші моменти",A.m.p10,B.m.p10,1,1,"");
   f("Найгірші кадри p99",A.m.p99,B.m.p99,-1,0,"мс");f("Макс. темп. GPU",A.m.tmax,B.m.tmax,-1,0,"°C");f("Мін. вільна RAM",A.m.ramMin,B.m.ramMin,1,0,"МБ");
-  if(top(A)!==top(B))L.push(`<li class="n">Вузьке місце: ${top(B)} → ${top(A)}</li>`);
+  if(topKey(A)!==topKey(B))L.push(`<li class="n">Вузьке місце: ${topKey(B)} → ${topKey(A)}</li>`);
   const cs=Object.keys(A.cfg).filter(k=>String(A.cfg[k])!==String(B.cfg[k]));
   L.push(`<li class="n">Змінено налаштувань: ${cs.length}${cs.length?" ("+cs.map(esc).join(", ")+")":""}</li>`);
   return L.join("");
